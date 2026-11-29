@@ -1,60 +1,55 @@
-# Input File Example (program.asm) :
-"""
-; Simple LED counter ROM
-; Each instruction is 1 byte: [opcode][operand]
+"""Assemble the educational 8-bit CPU's one-byte instructions."""
 
-; 0x0: A = 0
-LDI 0      ; A <- 0
-STA F      ; mem[F] <- A
-
-; 0x2: main loop
-LDA F      ; A <- mem[F]
-OUT        ; show A on LEDs
-ADD F      ; A <- A + mem[F]
-STA F      ; mem[F] <- A
-JMP 2      ; jump back to address 2
-HLT        ; not reached, but nice to have
-"""
-
+import argparse
+from pathlib import Path
 
 OPCODES = {
-    "NOP": 0x00,
-    "LDA": 0x10,
-    "ADD": 0x20,
-    "SUB": 0x30,
-    "STA": 0x40,
-    "LDI": 0x50,
-    "JMP": 0x60,
-    "JC":  0x70,
-    "JZ":  0x80,
-    "OUT": 0xE0,
-    "HLT": 0xF0,
+    "NOP": 0x00, "LDA": 0x10, "ADD": 0x20, "SUB": 0x30,
+    "STA": 0x40, "LDI": 0x50, "JMP": 0x60, "JC": 0x70,
+    "JZ": 0x80, "OUT": 0xE0, "HLT": 0xF0,
 }
+NO_OPERAND = {"NOP", "OUT", "HLT"}
 
-def encode_line(mnemonic, operand=None):
-    base = OPCODES[mnemonic.upper()]
-    if operand is None:
-        return base
-    # 4-bit operand
-    return base | (int(operand, 16) & 0x0F)
 
-program_bytes = []
-with open("program.asm") as f:
-    for line in f:
-        line = line.split(";")[0].strip()  # strip comments
-        if not line:
+def assemble(source):
+    program = bytearray()
+    for number, line in enumerate(source.splitlines(), 1):
+        parts = line.split(";", 1)[0].split()
+        if not parts:
             continue
-        parts = line.split()
-        if len(parts) == 1:
-            program_bytes.append(encode_line(parts[0]))
-        else:
-            program_bytes.append(encode_line(parts[0], parts[1]))
+        mnemonic = parts[0].upper()
+        if mnemonic not in OPCODES:
+            raise ValueError(f"line {number}: unknown instruction {mnemonic}")
+        expected = 1 if mnemonic in NO_OPERAND else 2
+        if len(parts) != expected:
+            raise ValueError(f"line {number}: {mnemonic} expects {expected - 1} operand(s)")
+        operand = 0
+        if expected == 2:
+            try:
+                operand = int(parts[1], 16)
+            except ValueError as exc:
+                raise ValueError(f"line {number}: expected a hexadecimal operand") from exc
+            if not 0 <= operand <= 15:
+                raise ValueError(f"line {number}: operand must fit in four bits (0-F)")
+        if len(program) == 16:
+            raise ValueError(f"line {number}: program exceeds the 16-byte address space")
+        program.append(OPCODES[mnemonic] | operand)
+    return bytes(program)
 
-# write raw bytes to a file
-with open("program.bin", "wb") as out:
-    out.write(bytes(program_bytes))
-    
-for b in program_bytes:
-    print(f"0x{b:02X}", end=" ")
-print()
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="assembly source file")
+    parser.add_argument("-o", "--output", type=Path, help="output binary path")
+    args = parser.parse_args()
+    try:
+        program = assemble(args.source.read_text(encoding="utf-8"))
+        output = args.output or args.source.with_suffix(".bin")
+        output.write_bytes(program)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"error: {exc}\n")
+    print(" ".join(f"0x{byte:02X}" for byte in program))
+
+
+if __name__ == "__main__":
+    main()

@@ -52,3 +52,6 @@ oooo xxxx
 ↑↑↑↑ ↑↑↑↑
 ││││ └┴┴┴── 4-bit operand (address or immediate)
 └┴┴┴────── 4-bit opcode
+```
+
+See the [counter example](software/examples/program.asm) and [assembler documentation](software/assembler/README.md). The instruction mapping describes the intended architecture; it is not evidence of full hardware execution.
